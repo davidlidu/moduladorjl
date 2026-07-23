@@ -1,0 +1,523 @@
+================================================================================
+                    MODULADORJL - CHECKLIST DE DESARROLLO
+                              MVP FASE 1
+================================================================================
+
+INSTRUCCIONES: Marca con [X] cada tarea conforme la completes
+TIEMPO TOTAL ESTIMADO: 15-20 horas de código activo
+TIEMPO REAL: 2-3 semanas (si trabajas 1-2 horas diarias)
+
+================================================================================
+                            PREPARACIÓN INICIAL
+================================================================================
+
+[ ] Instalar Node.js v18+ (https://nodejs.org)
+[ ] Instalar PostgreSQL (https://www.postgresql.org)
+[ ] Instalar Git (https://git-scm.com)
+[ ] Instalar Visual Studio Code (https://code.visualstudio.com)
+[ ] Crear cuenta GitHub (https://github.com)
+
+================================================================================
+                        SEMANA 1: SETUP + BACKEND
+================================================================================
+
+--- Día 1-2: Estructura Inicial ---
+
+[ ] Crear carpeta ModuladorJL
+[ ] Crear subcarpetas: /server /client /database /docs
+[ ] Inicializar Git: git init
+[ ] Crear archivo README.md básico
+[ ] Crear archivo .gitignore
+
+--- Backend Inicial ---
+
+[ ] Crear package.json: npm init -y
+[ ] Instalar dependencias:
+    [ ] npm install express cors dotenv pg uuid joi
+    [ ] npm install --save-dev nodemon
+[ ] Crear archivo .env con:
+    [ ] PORT=5000
+    [ ] DATABASE_URL=postgresql://user:pass@localhost/moduladorjl
+    [ ] NODE_ENV=development
+[ ] Crear archivo .env.example (para git)
+[ ] Crear server.js básico con Express
+[ ] Probar que backend inicia sin errores (npm run dev)
+
+--- Base de Datos ---
+
+[ ] Crear base de datos: createdb moduladorjl
+[ ] Crear archivo database/schema.sql
+[ ] Copiar esquema SQL proporcionado
+[ ] Ejecutar: psql -U postgres -d moduladorjl -f database/schema.sql
+[ ] Verificar tablas: psql -U postgres -d moduladorjl -c "\dt"
+[ ] Crear archivo database/seeds.sql
+[ ] Copiar datos iniciales (materiales, herrajes)
+[ ] Ejecutar: psql -U postgres -d moduladorjl -f database/seeds.sql
+[ ] Verificar datos: SELECT * FROM materiales;
+
+--- APIs Básicas ---
+
+[ ] Crear ruta GET /api/health (test básico)
+[ ] Crear ruta GET /api/materiales (listar todos)
+[ ] Crear ruta GET /api/herrajes (listar todos)
+[ ] Probar en Postman:
+    [ ] http://localhost:5000/api/health
+    [ ] http://localhost:5000/api/materiales
+    [ ] http://localhost:5000/api/herrajes
+
+--- Commit Git ---
+
+[ ] git add .
+[ ] git commit -m "feat: setup backend inicial con BD y APIs básicas"
+
+================================================================================
+                      SEMANA 2: FRONTEND + INTEGRACIÓN
+================================================================================
+
+--- Día 3-4: Setup Frontend ---
+
+[ ] Crear proyecto React con Vite:
+    npm create vite@latest client -- --template react
+[ ] Instalar dependencias:
+    [ ] npm install
+    [ ] npm install axios zustand react-router-dom tailwindcss jspdf
+    [ ] npm install postcss autoprefixer
+[ ] Configurar Tailwind:
+    [ ] npx tailwindcss init -p
+    [ ] Editar tailwind.config.js
+[ ] Crear archivo .env:
+    [ ] VITE_API_URL=http://localhost:5000/api
+[ ] Verificar que frontend corre: npm run dev
+[ ] Acceder a http://localhost:5173
+
+--- Componentes React ---
+
+[ ] Crear carpeta estructura:
+    [ ] /src/components
+    [ ] /src/pages
+    [ ] /src/store
+    [ ] /src/services
+    [ ] /src/utils
+    [ ] /src/styles
+
+[ ] Crear componente Dashboard.jsx:
+    [ ] Mostrar lista de proyectos recientes
+    [ ] Botón "Nuevo Proyecto"
+    [ ] Botón "Ver Todos"
+
+[ ] Crear componente FormEspecificaciones.jsx:
+    [ ] Input nombre mueble
+    [ ] Inputs dimensiones (ancho, alto, profundidad)
+    [ ] Select material (traer de API)
+    [ ] Checkboxes opcionales (fondo, cantos, adhesivos)
+    [ ] Inputs herrajes (traer de API)
+    [ ] Slider margen 10-50%
+
+[ ] Crear componente DesgloseCostos.jsx:
+    [ ] Mostrar m² totales
+    [ ] Mostrar costo material
+    [ ] Mostrar costo herrajes
+    [ ] Mostrar subtotal
+    [ ] Mostrar margen
+    [ ] Mostrar TOTAL destacado
+
+[ ] Crear componente NavBar.jsx (simple, con logo ModuladorJL)
+
+[ ] Crear página Home.jsx (Dashboard)
+[ ] Crear página Editor.jsx (Formulario + Desglose lado a lado)
+[ ] Crear página Proyectos.jsx (Listar todos)
+
+--- Estado Global (Zustand) ---
+
+[ ] Crear store/proyectosStore.js:
+    [ ] Estado: proyectos[], proyectoActual, cargando
+    [ ] Acciones: setProyectos, setProyectoActual, crearProyecto
+    [ ] Acciones: actualizarProyecto, eliminarProyecto
+
+[ ] Crear store/materialesStore.js:
+    [ ] Estado: materiales[]
+    [ ] Acciones: setMateriales
+
+--- Servicios HTTP ---
+
+[ ] Crear services/api.js (instancia Axios)
+[ ] Crear services/proyectosService.js:
+    [ ] obtenerTodos()
+    [ ] obtenerPorId(id)
+    [ ] crear(datos)
+    [ ] actualizar(id, datos)
+    [ ] eliminar(id)
+
+[ ] Crear services/materialesService.js:
+    [ ] obtenerTodos()
+
+[ ] Crear services/herrariesService.js:
+    [ ] obtenerTodos()
+
+--- Utilidades ---
+
+[ ] Crear utils/calculadores.js:
+    [ ] Función calcularCostos(proyecto)
+    [ ] Retorna: m2_totales, costo_material, costo_herrajes, subtotal, margen, total
+
+[ ] Crear utils/formateo.js:
+    [ ] Función formatearPeso(valor) - formato moneda COP
+
+[ ] Crear utils/constantes.js:
+    [ ] API URLs
+    [ ] Valores por defecto
+
+--- Conectar Frontend con Backend ---
+
+[ ] En FormEspecificaciones:
+    [ ] useEffect carga GET /api/materiales
+    [ ] useEffect carga GET /api/herrajes
+    [ ] Select material se llena con datos
+
+[ ] En Dashboard:
+    [ ] useEffect carga GET /api/proyectos
+    [ ] Lista se llena con proyectos de BD
+
+[ ] Probado en navegador:
+    [ ] Sin errores en consola
+    [ ] Datos aparecen en página
+
+--- Commit Git ---
+
+[ ] git add .
+[ ] git commit -m "feat: frontend componentes + integración con API"
+
+================================================================================
+                      SEMANA 3: LÓGICA + PDF + PULIDO
+================================================================================
+
+--- Día 5-7: Lógica de Costos ---
+
+[ ] Implementar calcularCostos():
+    [ ] Calcula m² totales (frontal + lados + tapa/base)
+    [ ] Calcula costo material
+    [ ] Agrega opcionales (fondo, cantos, adhesivos)
+    [ ] Suma herrajes
+    [ ] Calcula margen
+    [ ] Retorna total
+
+[ ] Implementar recálculo automático:
+    [ ] DesgloseCostos usa useMemo()
+    [ ] Se actualiza cuando proyecto cambia
+    [ ] Valores se ven en tiempo real
+
+[ ] Crear función guardarProyecto():
+    [ ] Click botón "Guardar"
+    [ ] POST /api/proyectos con datos
+    [ ] Recibe ID del proyecto guardado
+    [ ] Muestra confirmación
+
+[ ] Verificar números:
+    [ ] Ejemplo: 240×200×60cm = 10.08m² ✓
+    [ ] Melamina @ $62.222/m² = $627.115 ✓
+    [ ] Margen 30% = correcto ✓
+
+--- Generación PDF ---
+
+[ ] Instalar jsPDF y html2canvas
+[ ] Crear services/pdfService.js:
+    [ ] Función generarPDF(proyecto)
+    [ ] Incluye especificaciones
+    [ ] Incluye desglose costos
+    [ ] Incluye total
+    [ ] Descarga con nombre inteligente
+
+[ ] Crear botón "Descargar PDF":
+    [ ] Se habilita solo si hay proyecto guardado
+    [ ] Click genera y descarga PDF
+    [ ] PDF se ve profesional
+
+[ ] Probar PDF:
+    [ ] Datos correctos en PDF
+    [ ] Formato se ve bien
+    [ ] Descarga con nombre correcto
+
+--- Pulido de UI/UX ---
+
+[ ] Diseño responsive:
+    [ ] Probado en mobile (360px)
+    [ ] Probado en tablet (768px)
+    [ ] Probado en desktop (1920px)
+
+[ ] Estilos Tailwind:
+    [ ] Formulario agradable visualmente
+    [ ] Desglose destacado y fácil de leer
+    [ ] Botones claros y accesibles
+
+[ ] Mensajes y feedback:
+    [ ] Mensaje de "Guardando..."
+    [ ] Mensaje de "Guardado exitosamente"
+    [ ] Mensaje de error si algo falla
+
+[ ] Validación de inputs:
+    [ ] Inputs requeridos no vacíos
+    [ ] Números positivos solamente
+    [ ] Mensaje de error claro
+
+--- Testing Manual ---
+
+[ ] Test flujo completo:
+    [ ] Abrir app
+    [ ] Click "Nuevo Proyecto"
+    [ ] Llenar formulario
+    [ ] Ver costos actualizarse en tiempo real
+    [ ] Click "Guardar"
+    [ ] Ver en Dashboard
+    [ ] Click "Descargar PDF"
+    [ ] Guardar proyecto existente
+    [ ] Eliminar proyecto
+
+[ ] Verificar BD:
+    [ ] Proyecto se guardó en BD
+    [ ] Datos son correctos
+    [ ] Actualización funciona
+    [ ] Eliminación funciona
+
+[ ] Verificar Console:
+    [ ] Sin errores rojo
+    [ ] Sin warnings importantes
+
+[ ] Verificar API:
+    [ ] En Postman, GET /api/proyectos
+    [ ] Retorna datos guardados
+    [ ] PUT /api/proyectos/:id funciona
+    [ ] DELETE /api/proyectos/:id funciona
+
+--- Commit Git ---
+
+[ ] git add .
+[ ] git commit -m "feat: lógica completa, PDF y testing"
+
+================================================================================
+                      OPCIONAL: DEPLOYMENT (SEMANA 4)
+================================================================================
+
+[ ] Crear cuenta Vercel (vercel.com)
+[ ] Crear cuenta Render (render.com)
+[ ] Crear base PostgreSQL en nube (Supabase, RailwayDB)
+
+--- Deploy Frontend (Vercel) ---
+
+[ ] Push código a GitHub
+[ ] Conectar GitHub con Vercel
+[ ] Seleccionar rama main
+[ ] Vercel detecta Vite automático
+[ ] Agregar variable VITE_API_URL del backend
+[ ] Deploy automático
+[ ] Probar en vercel.app (si quieres dominio: moduladorjl.vercel.app)
+
+--- Deploy Backend (Render) ---
+
+[ ] Crear app en Render
+[ ] Conectar con GitHub
+[ ] Agregar variables de entorno:
+    [ ] DATABASE_URL (de nube PgSQL)
+    [ ] NODE_ENV=production
+[ ] Deploy automático
+[ ] Probas en https://moduladorjl.onrender.com/api/health
+
+--- Certificado SSL ---
+
+[ ] Ya incluido en Vercel ✓
+[ ] Ya incluido en Render ✓
+
+--- Dominio (Opcional) ---
+
+[ ] Comprar dominio moduladorjl.com (Namecheap, GoDaddy)
+[ ] Configurar DNS en Vercel
+[ ] Punto A o CNAME a Vercel
+[ ] Punto A o CNAME a Render para API
+[ ] Esperar propagación DNS (hasta 48h)
+
+--- Verificar Production ---
+
+[ ] Abrir en navegador frontend
+[ ] Probar crear proyecto
+[ ] Probar guardar
+[ ] Probar descargar PDF
+[ ] Ver en dashboard
+[ ] Verificar logs en Vercel
+[ ] Verificar logs en Render
+
+[ ] Compartir link con papá!
+
+================================================================================
+                            CHECKLIST DE CÓDIGO
+================================================================================
+
+Backend Files:
+
+[ ] server/server.js - Entrada principal
+[ ] server/routes/proyectos.js - Rutas CRUD
+[ ] server/routes/materiales.js - Rutas materiales
+[ ] server/routes/herrajes.js - Rutas herrajes
+[ ] server/controllers/proyectosController.js - Lógica
+[ ] server/config/database.js - Pool conexión
+[ ] server/package.json - Dependencias
+[ ] server/.env - Variables entorno
+
+Frontend Files:
+
+[ ] client/src/App.jsx - Enrutador
+[ ] client/src/components/Dashboard.jsx
+[ ] client/src/components/FormEspecificaciones.jsx
+[ ] client/src/components/DesgloseCostos.jsx
+[ ] client/src/components/NavBar.jsx
+[ ] client/src/pages/Home.jsx
+[ ] client/src/pages/Editor.jsx
+[ ] client/src/pages/Proyectos.jsx
+[ ] client/src/store/proyectosStore.js
+[ ] client/src/store/materialesStore.js
+[ ] client/src/services/api.js
+[ ] client/src/services/proyectosService.js
+[ ] client/src/services/materialesService.js
+[ ] client/src/services/herrariesService.js
+[ ] client/src/services/pdfService.js
+[ ] client/src/utils/calculadores.js
+[ ] client/src/utils/formateo.js
+[ ] client/src/styles/index.css
+[ ] client/tailwind.config.js
+[ ] client/package.json
+
+Database Files:
+
+[ ] database/schema.sql - Crear tablas
+[ ] database/seeds.sql - Datos iniciales
+
+Git/Docs:
+
+[ ] .gitignore - Archivos excluidos
+[ ] README.md - Documentación proyecto
+[ ] PLAN_DESARROLLO_MODULADORJL.md
+[ ] ESTRUCTURA_CARPETAS_Y_SETUP.md
+[ ] GUIA_IMPLEMENTACION_FUNCIONES.md
+[ ] RESUMEN_EJECUTIVO_MODULADORJL.md
+
+================================================================================
+                        COMANDOS CLAVE (PARA REFERENCIA)
+================================================================================
+
+Backend:
+  npm install                    # Instalar dependencias
+  npm run dev                    # Desarrollo (con nodemon)
+  npm start                      # Producción
+  npm run test                   # Tests (cuando agregues)
+
+Frontend:
+  npm install                    # Instalar dependencias
+  npm run dev                    # Desarrollo en localhost:5173
+  npm run build                  # Compilar para producción
+  npm run preview                # Ver compilación local
+
+Database:
+  createdb moduladorjl           # Crear BD
+  psql -U postgres -d moduladorjl -f database/schema.sql
+  psql -U postgres -d moduladorjl -f database/seeds.sql
+  psql -U postgres -d moduladorjl      # Conectar a BD
+
+Git:
+  git init                       # Inicializar repositorio
+  git add .                      # Agregar cambios
+  git commit -m "mensaje"        # Commit
+  git push origin main           # Push a GitHub
+
+================================================================================
+                        RESUMEN FINAL - ANTES DE LANZAR
+================================================================================
+
+Testing Final:
+
+[ ] Backend sin errores en consola
+[ ] Frontend sin errores en consola
+[ ] Base de datos conectando correctamente
+[ ] API responde en Postman
+[ ] Flujo completo funciona (del formulario al PDF)
+[ ] Números de costos verificados manualmente
+[ ] Guardar/Actualizar/Eliminar proyectos funciona
+[ ] PDF se genera correctamente
+[ ] Responsive en mobile
+[ ] Sin errores 404 o CORS
+
+Documentación:
+
+[ ] README.md actualizado
+[ ] Variables de entorno documentadas
+[ ] Instrucciones de setup claras
+[ ] Notas de desarrollo para futuro
+
+Código Limpio:
+
+[ ] Sin código comentado inútil
+[ ] Sin console.logs en producción
+[ ] Sin variables no usadas
+[ ] Nombres de variables claros
+[ ] Funciones pequeñas y reutilizables
+
+Git:
+
+[ ] Último commit hecho
+[ ] Código en GitHub (si quieres)
+[ ] .gitignore correctamente configurado
+
+================================================================================
+                          ¡LISTO PARA LANZAR!
+================================================================================
+
+Si todas las casillas están marcadas, ¡FELICITACIONES! 🎉
+
+Tienes un MVP completamente funcional de ModuladorJL listo para que tu papá
+comience a usar en su carpintería.
+
+Próximos pasos después del MVP:
+  1. Usar y obtener feedback del papá
+  2. Agregar mejoras basadas en sus comentarios
+  3. Fase 2: Renders con Gemini
+  4. Fase 3: Editor 3D visual
+  5. Fase 4+: App móvil, CRM, etc.
+
+================================================================================
+                        NOTAS / PROBLEMAS ENCONTRADOS
+================================================================================
+
+[Espacio para escribir problemas y soluciones mientras desarrollas]
+
+Problema 1:
+.....................................................................
+
+Solución:
+.....................................................................
+
+Problema 2:
+.....................................................................
+
+Solución:
+.....................................................................
+
+================================================================================
+                           INFORMACIÓN DE CONTACTO
+================================================================================
+
+Documentación: Ver archivos .md en /outputs
+GitHub: [Tu usuario]/ModuladorJL
+Email de soporte: [Tu email]
+
+================================================================================
+                          FECHA DE INICIO Y FIN
+================================================================================
+
+Fecha inicio: _______________
+Fecha fin esperada: _______________
+Fecha fin real: _______________
+
+Horas invertidas: _______________
+Comentarios finales: ________________________________________________
+_______________________________________________________________________
+
+================================================================================
+                           ¡ÉXITO EN EL DESARROLLO!
+================================================================================

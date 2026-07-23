@@ -1,0 +1,79 @@
+# ModuladorJL - Compose para Dokploy (Opción A: un solo Compose Service)
+# Dokploy despliega este archivo directamente. Traefik (gestionado por Dokploy)
+# enruta el dominio hacia el servicio "web" en su puerto interno 80.
+#
+# Para pruebas locales sin Traefik:
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
+#   → abre http://localhost:8080
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-moduladorjl}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-moduladorjl_password}
+      POSTGRES_DB: ${POSTGRES_DB:-moduladorjl}
+    volumes:
+      # Volumen nombrado persistente: los datos sobreviven a los redeploys
+      - pgdata:/var/lib/postgresql/data
+      # Auto-inicialización en el PRIMER arranque (schema + seeds)
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./database/seeds.sql:/docker-entrypoint-initdb.d/02-seeds.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-moduladorjl} -d ${POSTGRES_DB:-moduladorjl}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - moduladorjl_net
+
+  api:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 5000
+      # Host = nombre del servicio Docker "db", NO localhost
+      DATABASE_URL: postgresql://${POSTGRES_USER:-moduladorjl}:${POSTGRES_PASSWORD:-moduladorjl_password}@db:5432/${POSTGRES_DB:-moduladorjl}
+      # Solo necesario si se exponen dominios separados (sin proxy nginx)
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
+      # API key de Google Gemini para digitalizar bocetos (configurar en Dokploy)
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      UPLOADS_DIR: /app/uploads
+    volumes:
+      # Bocetos subidos: persisten entre redeploys
+      - uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    # Puerto interno, sin publicar al host: Traefik/nginx lo enrutan
+    expose:
+      - "5000"
+    networks:
+      - moduladorjl_net
+
+  web:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+      args:
+        # Ruta relativa /api → nginx proxya al servicio api (sin CORS)
+        VITE_API_URL: ${VITE_API_URL:-/api}
+    restart: unless-stopped
+    depends_on:
+      - api
+    # Puerto interno 80: en Dokploy se asigna el dominio a este servicio/puerto
+    expose:
+      - "80"
+    networks:
+      - moduladorjl_net
+
+volumes:
+  pgdata:
+  uploads:
+
+networks:
+  moduladorjl_net:
