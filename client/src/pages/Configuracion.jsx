@@ -9,8 +9,12 @@ const ETIQUETAS = {
   kerf_mm: 'Disco de sierra / kerf (mm)',
   refilo_mm: 'Refilo de bordes de lámina (mm)',
   moneda: 'Moneda',
-  nombre_negocio: 'Nombre del negocio (aparece en PDF)'
+  precio_canto_rigido: 'Precio canto Rígido ($/metro lineal)',
+  precio_canto_flexible: 'Precio canto Flexible ($/metro lineal)'
 };
+
+// Claves que se gestionan en la sección "Marca" (no en Parámetros generales).
+const CLAVES_MARCA = ['nombre_negocio', 'marca_direccion', 'marca_telefono', 'marca_logo_filename'];
 
 const LAMINA_VACIA = { marca: '', nombre: '', color_hex: '#D4A574', textura: 'madera', ancho_mm: 2140, alto_mm: 2500, espesor_mm: 18, precio_lamina: '' };
 
@@ -31,7 +35,12 @@ export default function Configuracion() {
         laminasService.obtenerTodas(),
         herrajesService.obtenerTodos()
       ]);
-      setConfig(c.filas);
+      // Asegurar que existan las claves de marca/canto aunque la BD aún no las tenga.
+      const filas = [...c.filas];
+      [...CLAVES_MARCA, 'precio_canto_rigido', 'precio_canto_flexible'].forEach(clave => {
+        if (!filas.some(f => f.clave === clave)) filas.push({ clave, valor: '' });
+      });
+      setConfig(filas);
       setLaminas(l);
       setHerrajes(h);
     } catch {
@@ -43,6 +52,21 @@ export default function Configuracion() {
   // ===== Config general =====
   const editarConfig = (clave, valor) => {
     setConfig(prev => prev.map(f => f.clave === clave ? { ...f, valor } : f));
+  };
+
+  const valorConfig = (clave) => config.find(f => f.clave === clave)?.valor || '';
+
+  const handleLogo = async (e) => {
+    const archivo = e.target.files?.[0];
+    if (!archivo) return;
+    try {
+      const { marca_logo_filename } = await configService.subirLogo(archivo);
+      editarConfig('marca_logo_filename', marca_logo_filename);
+      toast.success('Logo actualizado');
+    } catch {
+      toast.error('Error subiendo el logo');
+    }
+    e.target.value = '';
   };
 
   const guardarConfig = async () => {
@@ -143,11 +167,58 @@ export default function Configuracion() {
       <div className="max-w-5xl mx-auto space-y-8">
         <h1 className="text-3xl font-bold">⚙️ Configuración</h1>
 
+        {/* ===== Marca ===== */}
+        <section className="bg-white rounded-lg shadow p-6">
+          <h2 className="text-xl font-bold mb-1">Marca del negocio</h2>
+          <p className="text-sm text-gray-500 mb-4">Estos datos aparecen en el encabezado de las propuestas y fichas PDF.</p>
+          <div className="flex flex-col md:flex-row gap-6">
+            {/* Logo */}
+            <div className="flex flex-col items-center gap-3">
+              <div className="w-32 h-32 rounded-lg border-2 border-dashed border-gray-300 flex items-center justify-center overflow-hidden bg-gray-50">
+                {valorConfig('marca_logo_filename')
+                  ? <img src={`/api/uploads/${valorConfig('marca_logo_filename')}`} alt="Logo" className="max-w-full max-h-full object-contain" />
+                  : <span className="text-xs text-gray-400 text-center px-2">Sin logo</span>}
+              </div>
+              <label className="cursor-pointer bg-gray-800 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-gray-700">
+                Subir logo
+                <input type="file" accept="image/*" onChange={handleLogo} className="hidden" />
+              </label>
+            </div>
+            {/* Datos */}
+            <div className="flex-1 grid md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-semibold mb-1">Nombre comercial</label>
+                <input type="text" value={valorConfig('nombre_negocio')}
+                  onChange={(e) => editarConfig('nombre_negocio', e.target.value)}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2" />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold mb-1">Teléfono</label>
+                <input type="text" value={valorConfig('marca_telefono')}
+                  onChange={(e) => editarConfig('marca_telefono', e.target.value)}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2" />
+              </div>
+              <div className="md:col-span-2">
+                <label className="block text-sm font-semibold mb-1">Dirección</label>
+                <input type="text" value={valorConfig('marca_direccion')}
+                  onChange={(e) => editarConfig('marca_direccion', e.target.value)}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2" />
+              </div>
+            </div>
+          </div>
+          <button
+            onClick={guardarConfig}
+            className="mt-4 bg-blue-600 text-white px-6 py-2 rounded-lg font-semibold hover:bg-blue-700"
+          >
+            Guardar marca
+          </button>
+        </section>
+
         {/* ===== General ===== */}
         <section className="bg-white rounded-lg shadow p-6">
           <h2 className="text-xl font-bold mb-4">Parámetros generales</h2>
           <div className="grid md:grid-cols-2 gap-4">
-            {config.map(f => (
+            {config.filter(f => !CLAVES_MARCA.includes(f.clave)).map(f => (
               <div key={f.clave}>
                 <label className="block text-sm font-semibold mb-1">
                   {ETIQUETAS[f.clave] || f.clave}

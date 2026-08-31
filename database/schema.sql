@@ -56,7 +56,9 @@ CREATE TABLE proyectos (
     boceto_filename VARCHAR(255),
 
     -- Render fotorrealista generado con IA (archivo en volumen /app/uploads)
+    -- render_filename: el render definitivo elegido; renders: lista de variantes generadas
     render_filename VARCHAR(255),
+    renders JSON,
 
     -- Interpretación del boceto
     tipo_mueble VARCHAR(100),             -- 'closet', 'cocina', 'escritorio'...
@@ -73,6 +75,10 @@ CREATE TABLE proyectos (
 
     -- Herrajes seleccionados: {herraje_id: cantidad}
     herrajes JSON,
+
+    -- Extras (ej. mesón): [{descripcion, valor}] y transporte fijo
+    extras JSON,
+    transporte NUMERIC(12, 2) DEFAULT 0,
 
     -- Costos
     costo_laminas NUMERIC(12, 2),

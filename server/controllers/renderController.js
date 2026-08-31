@@ -8,7 +8,7 @@ const UPLOADS_DIR = process.env.UPLOADS_DIR || './uploads';
 /**
  * Construye el prompt de render a partir del despiece y el material.
  */
-const construirPrompt = ({ tipo_mueble, descripcion, ancho_cm, alto_cm, profundidad_cm, material, piezas }) => {
+const construirPrompt = ({ tipo_mueble, descripcion, ancho_cm, alto_cm, profundidad_cm, material, piezas, ajustes }) => {
   const dims = (ancho_cm && alto_cm)
     ? `Dimensiones aproximadas: ${ancho_cm} cm de ancho × ${alto_cm} cm de alto × ${profundidad_cm || 60} cm de profundidad.`
     : '';
@@ -34,7 +34,8 @@ const construirPrompt = ({ tipo_mueble, descripcion, ancho_cm, alto_cm, profundi
     mat,
     componentes,
     'Vista frontal en perspectiva de tres cuartos, fondo neutro claro de estudio, iluminación suave y profesional,',
-    'herrajes y manijas realistas, acabado limpio. Sin texto, sin cotas, sin marcas de agua, sin personas.'
+    'herrajes y manijas realistas, acabado limpio. Sin texto, sin cotas, sin marcas de agua, sin personas.',
+    ajustes ? `Ajustes solicitados por el cliente (aplícalos con prioridad): ${ajustes}.` : ''
   ].filter(Boolean).join(' ');
 };
 

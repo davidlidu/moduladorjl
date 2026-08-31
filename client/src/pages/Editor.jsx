@@ -19,6 +19,7 @@ const PROYECTO_VACIO = {
   descripcion: '',
   boceto_filename: null,
   render_filename: null,
+  renders: [],
   tipo_mueble: 'closet',
   ancho_cm: '',
   alto_cm: '',
@@ -27,6 +28,8 @@ const PROYECTO_VACIO = {
   laminas_sel: [],
   plano: null,
   herrajes: {},
+  transporte: 0,
+  extras: [],
   mano_obra_porcentaje: 30
 };
 
@@ -44,6 +47,7 @@ export default function Editor() {
   const [procesando, setProcesando] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [generandoRender, setGenerandoRender] = useState(false);
+  const [ajustesRender, setAjustesRender] = useState('');
 
   useEffect(() => { cargarDatos(); }, [id]);
 
@@ -64,12 +68,17 @@ export default function Editor() {
         const piezas = typeof data.piezas === 'string' ? JSON.parse(data.piezas) : (data.piezas || []);
         const plano = typeof data.plano === 'string' ? JSON.parse(data.plano) : data.plano;
         const herrajes = typeof data.herrajes === 'string' ? JSON.parse(data.herrajes) : (data.herrajes || {});
+        const extras = typeof data.extras === 'string' ? JSON.parse(data.extras) : (data.extras || []);
+        const renders = typeof data.renders === 'string' ? JSON.parse(data.renders) : (data.renders || []);
         setProyecto({
           ...PROYECTO_VACIO,
           ...data,
           piezas,
           plano,
           herrajes,
+          extras: extras || [],
+          renders: renders || [],
+          transporte: parseFloat(data.transporte) || 0,
           laminas_sel: [...new Set(piezas.map(p => p.lamina_id).filter(Boolean))],
           mano_obra_porcentaje: parseInt(data.mano_obra_porcentaje) || parseInt(configData.valores.mano_obra_porcentaje) || 30
         });
@@ -323,6 +332,17 @@ export default function Editor() {
     }));
   };
 
+  // ===== EXTRAS (mesón, etc.) =====
+  const agregarExtra = () => {
+    setProyecto(prev => ({ ...prev, extras: [...(prev.extras || []), { descripcion: '', valor: '' }] }));
+  };
+  const editarExtra = (idx, campo, valor) => {
+    setProyecto(prev => ({ ...prev, extras: prev.extras.map((e, i) => i === idx ? { ...e, [campo]: valor } : e) }));
+  };
+  const eliminarExtra = (idx) => {
+    setProyecto(prev => ({ ...prev, extras: prev.extras.filter((_, i) => i !== idx) }));
+  };
+
   const [nuevoHerraje, setNuevoHerraje] = useState({ nombre: '', precio_unitario: '', unidad: 'unidad' });
   const agregarHerrajeCustom = async () => {
     if (!nuevoHerraje.nombre || !nuevoHerraje.precio_unitario) {
@@ -356,9 +376,14 @@ export default function Editor() {
   // ============ COSTOS + GUARDAR + PDF ============
   const costos = calcularCostos({
     plano: proyecto.plano,
+    piezas: proyecto.piezas,
     herrajesSel: proyecto.herrajes,
     herrajesLista,
     laminasCatalogo: laminas,
+    transporte: proyecto.transporte,
+    extras: proyecto.extras,
+    precioCantoRigido: config.precio_canto_rigido,
+    precioCantoFlexible: config.precio_canto_flexible,
     mano_obra_porcentaje: parseFloat(proyecto.mano_obra_porcentaje) || 0
   });
 
@@ -382,9 +407,17 @@ export default function Editor() {
     setGuardando(false);
   };
 
+  const MAX_RENDERS = 3; // 1 generación inicial + 2 regeneraciones
+
   const handleRender = async () => {
+    const yaHechos = (proyecto.renders || []).length;
+    if (yaHechos >= MAX_RENDERS) {
+      toast('Alcanzaste el máximo: 1 generación inicial + 2 regeneraciones', { icon: 'ℹ️' });
+      return;
+    }
+    const esRegeneracion = yaHechos > 0;
     const laminaPrincipal = laminasSeleccionadas.find(l => l.espesor_mm >= 12) || laminasSeleccionadas[0];
-    const toastId = toast.loading('Generando render con IA (puede tardar ~20s)...');
+    const toastId = toast.loading(`${esRegeneracion ? 'Regenerando' : 'Generando'} render con IA (puede tardar ~20s)...`);
     setGenerandoRender(true);
     try {
       const data = await digitalizarService.render({
@@ -397,11 +430,17 @@ export default function Editor() {
         material: laminaPrincipal
           ? { nombre: `${laminaPrincipal.marca} ${laminaPrincipal.nombre}`, color_hex: laminaPrincipal.color_hex }
           : null,
-        piezas: proyecto.piezas
+        piezas: proyecto.piezas,
+        ajustes: esRegeneracion ? ajustesRender : ''
       });
       if (data.ia && data.render_filename) {
-        set('render_filename', data.render_filename);
-        toast.success('Render generado. Se incluirá en el PDF.', { id: toastId });
+        setProyecto(prev => ({
+          ...prev,
+          renders: [...(prev.renders || []), data.render_filename],
+          render_filename: data.render_filename // la más reciente queda seleccionada por defecto
+        }));
+        setAjustesRender('');
+        toast.success(esRegeneracion ? 'Nueva versión generada' : 'Render generado', { id: toastId });
       } else {
         toast(data.mensaje || 'No se pudo generar el render', { id: toastId, icon: 'ℹ️' });
       }
@@ -410,6 +449,15 @@ export default function Editor() {
     }
     setGenerandoRender(false);
   };
+
+  const seleccionarRender = (filename) => set('render_filename', filename);
+
+  const marcaConfig = () => ({
+    nombre: config.nombre_negocio || 'ModuladorJL',
+    direccion: config.marca_direccion || '',
+    telefono: config.marca_telefono || '',
+    logo_filename: config.marca_logo_filename || ''
+  });
 
   const handlePropuestaCliente = async () => {
     const toastId = toast.loading('Generando propuesta...');
@@ -420,7 +468,7 @@ export default function Editor() {
         costos,
         herrajesSel: proyecto.herrajes,
         herrajesLista,
-        nombreNegocio: config.nombre_negocio || 'ModuladorJL'
+        marca: marcaConfig()
       });
       toast.success('Propuesta descargada', { id: toastId });
     } catch {
@@ -438,7 +486,7 @@ export default function Editor() {
         costos,
         herrajesSel: proyecto.herrajes,
         herrajesLista,
-        nombreNegocio: config.nombre_negocio || 'ModuladorJL'
+        marca: marcaConfig()
       });
       toast.success('PDF descargado', { id: toastId });
     } catch {
@@ -677,6 +725,7 @@ export default function Editor() {
                       <th className="py-2 pr-2">Veta</th>
                       <th className="py-2 pr-2">Canto</th>
                       <th className="py-2 pr-2">Lados</th>
+                      <th className="py-2 pr-2">Notas canto</th>
                       <th className="py-2 pr-2">Lámina</th>
                       <th className="py-2"></th>
                     </tr>
@@ -747,6 +796,16 @@ export default function Editor() {
                             className="w-14 border border-gray-300 rounded px-2 py-1 disabled:bg-gray-100 disabled:text-gray-400" />
                         </td>
                         <td className="py-2 pr-2">
+                          {(p.canto === 'R' || p.canto === 'F') ? (
+                            <input type="text" value={p.canto_notas || ''}
+                              placeholder="Ej: lado visible"
+                              onChange={(e) => editarPieza(idx, 'canto_notas', e.target.value)}
+                              className="w-32 border border-gray-300 rounded px-2 py-1" />
+                          ) : (
+                            <span className="text-gray-300">—</span>
+                          )}
+                        </td>
+                        <td className="py-2 pr-2">
                           <select value={p.lamina_id || ''}
                             onChange={(e) => editarPieza(idx, 'lamina_id', parseInt(e.target.value) || null)}
                             className={`border rounded px-2 py-1 ${!p.lamina_id ? 'border-red-400 bg-red-50' : 'border-gray-300'}`}>
@@ -789,7 +848,8 @@ export default function Editor() {
           {/* ============ PASO 6: HERRAJES ============ */}
           {paso === 5 && (
             <div className="space-y-6">
-              <h2 className="text-2xl font-bold">6. Herrajes (opcional)</h2>
+              <h2 className="text-2xl font-bold">6. Herrajes y extras</h2>
+              <h3 className="font-semibold text-gray-700">Herrajes</h3>
               <div className="space-y-2">
                 {herrajesLista.map(h => (
                   <div key={h.id} className="flex items-center gap-3 border-b py-2">
@@ -842,6 +902,39 @@ export default function Editor() {
                   </button>
                 </div>
               </div>
+
+              {/* ===== Extras (mesón, etc.) ===== */}
+              <div className="pt-4 border-t">
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="font-semibold text-gray-700">Extras</h3>
+                  <button onClick={agregarExtra}
+                    className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-blue-700">
+                    + Agregar extra
+                  </button>
+                </div>
+                <p className="text-xs text-gray-500 mb-3">
+                  Ítems adicionales con descripción y valor (ej. en cocinas, el mesón). Se suman al presupuesto.
+                </p>
+                {(proyecto.extras || []).length === 0 ? (
+                  <p className="text-sm text-gray-400">Sin extras.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {proyecto.extras.map((ex, idx) => (
+                      <div key={idx} className="flex flex-wrap items-center gap-2">
+                        <input type="text" placeholder="Descripción (ej. Mesón en granito, 2.4m)"
+                          value={ex.descripcion}
+                          onChange={(e) => editarExtra(idx, 'descripcion', e.target.value)}
+                          className="flex-1 min-w-48 border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+                        <span className="text-xs text-gray-500">$</span>
+                        <input type="number" placeholder="Valor" value={ex.valor}
+                          onChange={(e) => editarExtra(idx, 'valor', e.target.value)}
+                          className="w-32 border border-gray-300 rounded-lg px-3 py-2 text-right text-sm" />
+                        <button onClick={() => eliminarExtra(idx)} className="text-red-500 hover:text-red-700 px-2">✕</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -864,24 +957,74 @@ export default function Editor() {
                   <div className="border rounded-lg p-4 space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <p className="font-semibold text-sm">🎨 Render del mueble (IA)</p>
-                      <button
-                        onClick={handleRender}
-                        disabled={generandoRender}
-                        className="bg-purple-600 text-white px-3 py-1.5 rounded-lg text-sm font-semibold hover:bg-purple-700 disabled:opacity-50"
-                      >
-                        {generandoRender ? 'Generando...' : (proyecto.render_filename ? 'Regenerar' : 'Generar imagen')}
-                      </button>
+                      {(proyecto.renders || []).length > 0 && (
+                        <span className="text-xs text-gray-400">
+                          {proyecto.renders.length}/{MAX_RENDERS} generaciones
+                        </span>
+                      )}
                     </div>
-                    {proyecto.render_filename ? (
-                      <img
-                        src={`/api/uploads/${proyecto.render_filename}`}
-                        alt="Render del mueble"
-                        className="w-full rounded-lg border"
-                      />
+
+                    {(proyecto.renders || []).length === 0 ? (
+                      <>
+                        <p className="text-xs text-gray-500">
+                          Genera una imagen del mueble terminado a partir del boceto, las piezas y el material seleccionado. Se adjunta al PDF de la propuesta.
+                        </p>
+                        <button
+                          onClick={handleRender}
+                          disabled={generandoRender}
+                          className="w-full bg-purple-600 text-white px-3 py-2 rounded-lg text-sm font-semibold hover:bg-purple-700 disabled:opacity-50"
+                        >
+                          {generandoRender ? 'Generando...' : 'Generar imagen'}
+                        </button>
+                      </>
                     ) : (
-                      <p className="text-xs text-gray-500">
-                        Genera una imagen del mueble terminado a partir del boceto, las piezas y el material seleccionado. Se adjunta al PDF de la propuesta.
-                      </p>
+                      <>
+                        {/* Galería: elegir la versión definitiva */}
+                        <p className="text-xs text-gray-500">Toca una versión para elegir la definitiva (marco morado):</p>
+                        <div className="grid grid-cols-3 gap-2">
+                          {proyecto.renders.map((rf, i) => (
+                            <button
+                              key={rf}
+                              onClick={() => seleccionarRender(rf)}
+                              className={`relative rounded-lg overflow-hidden border-2 transition ${
+                                proyecto.render_filename === rf ? 'border-purple-600 ring-2 ring-purple-200' : 'border-gray-200 hover:border-gray-400'
+                              }`}
+                            >
+                              <img src={`/api/uploads/${rf}`} alt={`Versión ${i + 1}`} className="w-full h-24 object-cover" />
+                              <span className="absolute top-1 left-1 bg-black/60 text-white text-[10px] px-1.5 rounded">
+                                {i === 0 ? 'Inicial' : `Regen ${i}`}
+                              </span>
+                              {proyecto.render_filename === rf && (
+                                <span className="absolute bottom-1 right-1 bg-purple-600 text-white text-[10px] px-1.5 rounded">✓ Definitiva</span>
+                              )}
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* Regeneración con ajustes */}
+                        {proyecto.renders.length < MAX_RENDERS ? (
+                          <div className="space-y-2 pt-1">
+                            <textarea
+                              value={ajustesRender}
+                              onChange={(e) => setAjustesRender(e.target.value)}
+                              placeholder="¿Qué ajustar en la nueva versión? Ej: puertas en color más claro, manijas horizontales, sin zócalo..."
+                              rows={2}
+                              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                            />
+                            <button
+                              onClick={handleRender}
+                              disabled={generandoRender}
+                              className="w-full bg-purple-600 text-white px-3 py-2 rounded-lg text-sm font-semibold hover:bg-purple-700 disabled:opacity-50"
+                            >
+                              {generandoRender ? 'Generando...' : `Regenerar con ajustes (${MAX_RENDERS - proyecto.renders.length} restante${MAX_RENDERS - proyecto.renders.length > 1 ? 's' : ''})`}
+                            </button>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-gray-400 pt-1">
+                            Máximo alcanzado (1 inicial + 2 regeneraciones). Elige arriba la versión definitiva.
+                          </p>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
@@ -913,6 +1056,28 @@ export default function Editor() {
                     <span>Herrajes:</span>
                     <span className="font-semibold">{formatearPeso(costos.costo_herrajes)}</span>
                   </div>
+                  <div className="flex justify-between text-sm">
+                    <span>Enchape{costos.metros_canto > 0 ? ` (${costos.metros_canto} m)` : ''}:</span>
+                    <span className="font-semibold">{formatearPeso(costos.costo_enchape)}</span>
+                  </div>
+                  <div className="flex justify-between items-center text-sm">
+                    <span>Transporte:</span>
+                    <div className="flex items-center gap-1">
+                      <span className="text-xs text-gray-500">$</span>
+                      <input
+                        type="number" min="0"
+                        value={proyecto.transporte || 0}
+                        onChange={(e) => set('transporte', parseFloat(e.target.value) || 0)}
+                        className="w-28 border border-gray-300 rounded px-2 py-1 text-right"
+                      />
+                    </div>
+                  </div>
+                  {costos.costo_extras > 0 && (
+                    <div className="flex justify-between text-sm">
+                      <span>Extras ({(proyecto.extras || []).filter(e => parseFloat(e.valor) > 0).length}):</span>
+                      <span className="font-semibold">{formatearPeso(costos.costo_extras)}</span>
+                    </div>
+                  )}
 
                   <div className="flex justify-between border-t pt-3">
                     <span className="font-semibold">Subtotal:</span>

@@ -2,7 +2,7 @@ import jsPDF from 'jspdf';
 
 const COLORES = ['#93c5fd', '#86efac', '#fca5a5', '#fcd34d', '#c4b5fd', '#f9a8d4', '#a5f3fc', '#fdba74'];
 
-const cargarImagen = (url) =>
+const cargarImagen = (url, formato = 'JPEG') =>
   new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -11,13 +11,64 @@ const cargarImagen = (url) =>
       canvas.width = img.naturalWidth;
       canvas.height = img.naturalHeight;
       canvas.getContext('2d').drawImage(img, 0, 0);
-      resolve({ dataURL: canvas.toDataURL('image/jpeg', 0.85), w: img.naturalWidth, h: img.naturalHeight });
+      const mime = formato === 'PNG' ? 'image/png' : 'image/jpeg';
+      resolve({ dataURL: canvas.toDataURL(mime, 0.85), w: img.naturalWidth, h: img.naturalHeight, formato });
     };
     img.onerror = () => resolve(null);
     img.src = url;
   });
 
 const peso = (v) => `$${Math.round(v || 0).toLocaleString('es-CO')}`;
+
+/**
+ * Dibuja el encabezado con la marca (logo + nombre + dirección + teléfono).
+ * Devuelve la coordenada Y donde debe continuar el contenido.
+ */
+const dibujarEncabezado = async (doc, marca = {}, subtitulo = '') => {
+  const pageW = doc.internal.pageSize.getWidth();
+  const margin = 15;
+  const yTop = 16;
+  let textX = margin;
+
+  if (marca.logo_filename) {
+    const logo = await cargarImagen(`/api/uploads/${marca.logo_filename}`, 'PNG');
+    if (logo) {
+      const maxW = 26, maxH = 20;
+      const ratio = Math.min(maxW / logo.w, maxH / logo.h);
+      const w = logo.w * ratio;
+      const h = logo.h * ratio;
+      doc.addImage(logo.dataURL, 'PNG', margin, yTop - 2, w, h);
+      textX = margin + w + 5;
+    }
+  }
+
+  doc.setFontSize(20);
+  doc.setFont(undefined, 'bold');
+  doc.setTextColor(0);
+  doc.text(marca.nombre || 'ModuladorJL', textX, yTop + 4);
+
+  let ly = yTop + 10;
+  const contacto = [marca.direccion, marca.telefono].filter(Boolean).join('   ·   ');
+  if (contacto) {
+    doc.setFontSize(9);
+    doc.setFont(undefined, 'normal');
+    doc.setTextColor(90);
+    doc.text(contacto, textX, ly);
+    ly += 5;
+    doc.setTextColor(0);
+  }
+
+  if (subtitulo) {
+    doc.setFontSize(10);
+    doc.setFont(undefined, 'normal');
+    doc.text(subtitulo, pageW - margin, yTop + 4, { align: 'right' });
+  }
+
+  const y = Math.max(ly, yTop + 14) + 2;
+  doc.setDrawColor(180);
+  doc.line(margin, y, pageW - margin, y);
+  return y + 8;
+};
 
 /**
  * Resume las piezas en una lista general de componentes para el cliente
@@ -45,28 +96,19 @@ const resumirComponentes = (piezas = []) => {
  * Propuesta comercial para el CLIENTE: render + qué incluye + precio general.
  * NO contiene despiece ni plano de corte (información técnica interna).
  */
-export const generarPropuestaCliente = async ({ proyecto, plano, costos, herrajesSel, herrajesLista, nombreNegocio = 'ModuladorJL' }) => {
+export const generarPropuestaCliente = async ({ proyecto, plano, costos, herrajesSel, herrajesLista, marca = {} }) => {
+  const nombreNegocio = marca.nombre || 'ModuladorJL';
   const doc = new jsPDF();
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
   const margin = 15;
-  let y = 20;
 
   const salto = (necesario = 20) => {
     if (y + necesario > pageH - 15) { doc.addPage(); y = 20; }
   };
 
   // ===== ENCABEZADO =====
-  doc.setFontSize(22);
-  doc.setFont(undefined, 'bold');
-  doc.text(nombreNegocio, margin, y);
-  doc.setFontSize(10);
-  doc.setFont(undefined, 'normal');
-  doc.text(`Propuesta comercial — ${new Date().toLocaleDateString('es-CO')}`, pageW - margin, y, { align: 'right' });
-  y += 10;
-  doc.setDrawColor(180);
-  doc.line(margin, y, pageW - margin, y);
-  y += 8;
+  let y = await dibujarEncabezado(doc, marca, `Propuesta comercial — ${new Date().toLocaleDateString('es-CO')}`);
 
   // ===== MUEBLE =====
   doc.setFontSize(15);
@@ -118,8 +160,7 @@ export const generarPropuestaCliente = async ({ proyecto, plano, costos, herraje
     const h = (herrajesLista || []).find(x => x.id === parseInt(id));
     if (h) bullets.push(`${cantidad} ${h.nombre}`);
   });
-  bullets.push('Corte, canteado y armado profesional.');
-  bullets.push('Mano de obra e instalación.');
+  bullets.push('Corte, canteado (enchape) y armado profesional.');
 
   bullets.forEach(b => {
     salto(7);
@@ -128,24 +169,45 @@ export const generarPropuestaCliente = async ({ proyecto, plano, costos, herraje
     doc.text(lineas, margin + 5, y);
     y += lineas.length * 5 + 1;
   });
-  y += 5;
+  y += 4;
 
-  // ===== INVERSIÓN (precio general) =====
-  salto(40);
-  doc.setDrawColor(120);
-  doc.setFillColor(243, 244, 246);
-  const boxH = 26;
-  doc.rect(margin, y, pageW - 2 * margin, boxH, 'FD');
+  // ===== DESGLOSE DE INVERSIÓN (lista de precios general) =====
+  salto(50);
   doc.setFontSize(12);
   doc.setFont(undefined, 'bold');
-  doc.text('Inversión total', margin + 6, y + 11);
-  doc.setFontSize(18);
-  doc.setTextColor(0, 102, 204);
-  doc.text(peso(costos.total), pageW - margin - 6, y + 13, { align: 'right' });
-  doc.setTextColor(90);
-  doc.setFontSize(8);
+  doc.text('Inversión', margin, y);
+  y += 7;
+  doc.setFontSize(10);
   doc.setFont(undefined, 'normal');
-  doc.text('Incluye materiales, herrajes, mano de obra e instalación.', margin + 6, y + 20);
+
+  const linea = (label, valor, bold = false) => {
+    salto(7);
+    doc.setFont(undefined, bold ? 'bold' : 'normal');
+    const lineas = doc.splitTextToSize(label, pageW - 2 * margin - 40);
+    doc.text(lineas, margin, y);
+    doc.text(peso(valor), pageW - margin, y, { align: 'right' });
+    y += Math.max(lineas.length * 5, 6);
+  };
+
+  linea('Materiales (láminas, herrajes y enchape)', costos.costo_materiales);
+  linea('Transporte', costos.costo_transporte);
+  (proyecto.extras || []).filter(e => parseFloat(e.valor) > 0).forEach(e => {
+    linea(e.descripcion || 'Extra', parseFloat(e.valor));
+  });
+  linea('Mano de obra e instalación', costos.mano_obra_valor);
+
+  y += 2;
+  doc.setDrawColor(120);
+  doc.setFillColor(235, 244, 255);
+  const boxH = 18;
+  salto(boxH + 4);
+  doc.rect(margin, y, pageW - 2 * margin, boxH, 'FD');
+  doc.setFontSize(13);
+  doc.setFont(undefined, 'bold');
+  doc.text('INVERSIÓN TOTAL', margin + 6, y + 11);
+  doc.setFontSize(16);
+  doc.setTextColor(0, 102, 204);
+  doc.text(peso(costos.total), pageW - margin - 6, y + 12, { align: 'right' });
   doc.setTextColor(0);
   y += boxH + 8;
 
@@ -168,12 +230,12 @@ export const generarPropuestaCliente = async ({ proyecto, plano, costos, herraje
 /**
  * Exporta el PDF completo: boceto + despiece + plano de corte + presupuesto.
  */
-export const generarPDF = async ({ proyecto, plano, costos, herrajesSel, herrajesLista, nombreNegocio = 'ModuladorJL' }) => {
+export const generarPDF = async ({ proyecto, plano, costos, herrajesSel, herrajesLista, marca = {} }) => {
+  const nombreNegocio = marca.nombre || 'ModuladorJL';
   const doc = new jsPDF();
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
   const margin = 15;
-  let y = 20;
 
   const salto = (necesario = 20) => {
     if (y + necesario > pageH - 15) {
@@ -183,16 +245,7 @@ export const generarPDF = async ({ proyecto, plano, costos, herrajesSel, herraje
   };
 
   // ===== ENCABEZADO =====
-  doc.setFontSize(22);
-  doc.setFont(undefined, 'bold');
-  doc.text(nombreNegocio, margin, y);
-  doc.setFontSize(10);
-  doc.setFont(undefined, 'normal');
-  doc.text(`Presupuesto — ${new Date().toLocaleDateString('es-CO')}`, pageW - margin, y, { align: 'right' });
-  y += 10;
-  doc.setDrawColor(180);
-  doc.line(margin, y, pageW - margin, y);
-  y += 8;
+  let y = await dibujarEncabezado(doc, marca, `Ficha técnica — ${new Date().toLocaleDateString('es-CO')}`);
 
   // ===== DATOS DEL PROYECTO =====
   doc.setFontSize(14);
@@ -374,9 +427,14 @@ export const generarPDF = async ({ proyecto, plano, costos, herrajesSel, herraje
   const filas = [
     [`Láminas (${costos.total_laminas} und)`, peso(costos.costo_laminas)],
     ['Herrajes', peso(costos.costo_herrajes)],
-    ['Subtotal materiales', peso(costos.subtotal)],
-    ['Mano de obra', peso(costos.mano_obra_valor)]
+    [`Enchape${costos.metros_canto ? ` (${costos.metros_canto} m)` : ''}`, peso(costos.costo_enchape)],
+    ['Transporte', peso(costos.costo_transporte)]
   ];
+  (proyecto.extras || []).filter(e => parseFloat(e.valor) > 0).forEach(e => {
+    filas.push([e.descripcion || 'Extra', peso(parseFloat(e.valor))]);
+  });
+  filas.push(['Subtotal', peso(costos.subtotal)]);
+  filas.push(['Mano de obra', peso(costos.mano_obra_valor)]);
 
   filas.forEach(([label, valor]) => {
     doc.text(label, margin, y);

@@ -43,6 +43,7 @@ export const crear = async (req, res, next) => {
       descripcion = '',
       boceto_filename = null,
       render_filename = null,
+      renders = [],
       tipo_mueble = null,
       ancho_cm = null,
       alto_cm = null,
@@ -50,6 +51,8 @@ export const crear = async (req, res, next) => {
       piezas = [],
       plano = null,
       herrajes = {},
+      transporte = 0,
+      extras = [],
       mano_obra_porcentaje = 30
     } = req.body;
 
@@ -57,19 +60,20 @@ export const crear = async (req, res, next) => {
       return res.status(400).json({ error: 'Falta el nombre del proyecto' });
     }
 
-    const costos = await calcularCostosDB({ plano, herrajes, mano_obra_porcentaje });
+    const costos = await calcularCostosDB({ plano, piezas, herrajes, transporte, extras, mano_obra_porcentaje });
 
     const result = await pool.query(
       `INSERT INTO proyectos
-       (usuario_id, nombre, descripcion, boceto_filename, render_filename, tipo_mueble,
-        ancho_cm, alto_cm, profundidad_cm, piezas, plano, herrajes,
+       (usuario_id, nombre, descripcion, boceto_filename, render_filename, renders, tipo_mueble,
+        ancho_cm, alto_cm, profundidad_cm, piezas, plano, herrajes, transporte, extras,
         costo_laminas, costo_herrajes, subtotal, mano_obra_porcentaje, mano_obra_valor, total)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
        RETURNING *`,
       [
-        USUARIO_DUMMY, nombre, descripcion, boceto_filename, render_filename, tipo_mueble,
+        USUARIO_DUMMY, nombre, descripcion, boceto_filename, render_filename, JSON.stringify(renders), tipo_mueble,
         ancho_cm, alto_cm, profundidad_cm,
         JSON.stringify(piezas), plano ? JSON.stringify(plano) : null, JSON.stringify(herrajes),
+        transporte, JSON.stringify(extras),
         costos.costo_laminas, costos.costo_herrajes, costos.subtotal,
         mano_obra_porcentaje, costos.mano_obra_valor, costos.total
       ]
@@ -89,6 +93,7 @@ export const actualizar = async (req, res, next) => {
       descripcion = '',
       boceto_filename = null,
       render_filename = null,
+      renders = [],
       tipo_mueble = null,
       ancho_cm = null,
       alto_cm = null,
@@ -96,6 +101,8 @@ export const actualizar = async (req, res, next) => {
       piezas = [],
       plano = null,
       herrajes = {},
+      transporte = 0,
+      extras = [],
       mano_obra_porcentaje = 30
     } = req.body;
 
@@ -103,23 +110,24 @@ export const actualizar = async (req, res, next) => {
       return res.status(400).json({ error: 'Falta el nombre del proyecto' });
     }
 
-    const costos = await calcularCostosDB({ plano, herrajes, mano_obra_porcentaje });
+    const costos = await calcularCostosDB({ plano, piezas, herrajes, transporte, extras, mano_obra_porcentaje });
 
     const result = await pool.query(
       `UPDATE proyectos SET
        nombre = $1, descripcion = $2, boceto_filename = COALESCE($3, boceto_filename),
-       render_filename = COALESCE($4, render_filename),
-       tipo_mueble = $5, ancho_cm = $6, alto_cm = $7, profundidad_cm = $8,
-       piezas = $9, plano = $10, herrajes = $11,
-       costo_laminas = $12, costo_herrajes = $13, subtotal = $14,
-       mano_obra_porcentaje = $15, mano_obra_valor = $16, total = $17,
+       render_filename = $4, renders = $5,
+       tipo_mueble = $6, ancho_cm = $7, alto_cm = $8, profundidad_cm = $9,
+       piezas = $10, plano = $11, herrajes = $12, transporte = $13, extras = $14,
+       costo_laminas = $15, costo_herrajes = $16, subtotal = $17,
+       mano_obra_porcentaje = $18, mano_obra_valor = $19, total = $20,
        fecha_actualizacion = CURRENT_TIMESTAMP
-       WHERE id = $18
+       WHERE id = $21
        RETURNING *`,
       [
-        nombre, descripcion, boceto_filename, render_filename,
+        nombre, descripcion, boceto_filename, render_filename, JSON.stringify(renders),
         tipo_mueble, ancho_cm, alto_cm, profundidad_cm,
         JSON.stringify(piezas), plano ? JSON.stringify(plano) : null, JSON.stringify(herrajes),
+        transporte, JSON.stringify(extras),
         costos.costo_laminas, costos.costo_herrajes, costos.subtotal,
         mano_obra_porcentaje, costos.mano_obra_valor, costos.total,
         req.params.id

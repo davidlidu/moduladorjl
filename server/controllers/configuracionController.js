@@ -10,6 +10,24 @@ export const obtener = async (req, res, next) => {
   }
 };
 
+// POST /api/configuracion/logo → sube el logo de la marca y guarda su nombre.
+export const subirLogo = async (req, res, next) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: 'No se recibió el archivo del logo' });
+    }
+    const marca_logo_filename = req.file.filename;
+    await pool.query(
+      `INSERT INTO configuracion (clave, valor) VALUES ('marca_logo_filename', $1)
+       ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`,
+      [marca_logo_filename]
+    );
+    res.json({ marca_logo_filename });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // PUT /api/configuracion → body: {clave: valor, ...}
 export const actualizar = async (req, res, next) => {
   try {

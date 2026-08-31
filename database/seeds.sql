@@ -42,4 +42,9 @@ INSERT INTO configuracion (clave, valor, descripcion) VALUES
 ('kerf_mm', '3', 'Ancho del disco de sierra descontado entre cortes (mm)'),
 ('refilo_mm', '10', 'Refilo descontado en los bordes de cada lámina (mm)'),
 ('moneda', 'COP', 'Moneda para mostrar precios'),
-('nombre_negocio', 'ModuladorJL', 'Nombre que aparece en los PDF exportados');
+('nombre_negocio', 'ModuladorJL', 'Nombre que aparece en los PDF exportados'),
+('precio_canto_rigido', '0', 'Precio por metro lineal de canto rígido (R)'),
+('precio_canto_flexible', '0', 'Precio por metro lineal de canto flexible (F)'),
+('marca_direccion', '', 'Dirección del negocio (aparece en PDF)'),
+('marca_telefono', '', 'Teléfono del negocio (aparece en PDF)'),
+('marca_logo_filename', '', 'Logo del negocio (aparece en PDF)');

@@ -12,7 +12,27 @@ export const pool = new Pool({
 // database/schema.sql solo se ejecuta en el primer init del volumen de Postgres,
 // así que columnas nuevas no llegan a bases ya existentes (Dokploy/redeploys).
 const MIGRACIONES = [
-  `ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS render_filename VARCHAR(255)`
+  `ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS render_filename VARCHAR(255)`,
+  `ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS renders JSON`,
+  `ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS transporte NUMERIC(12, 2) DEFAULT 0`,
+  `ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS extras JSON`,
+  // Precios de canto por metro lineal (para el cálculo de enchape).
+  `INSERT INTO configuracion (clave, valor, descripcion) VALUES
+     ('precio_canto_rigido', '0', 'Precio por metro lineal de canto rígido (R)')
+   ON CONFLICT (clave) DO NOTHING`,
+  `INSERT INTO configuracion (clave, valor, descripcion) VALUES
+     ('precio_canto_flexible', '0', 'Precio por metro lineal de canto flexible (F)')
+   ON CONFLICT (clave) DO NOTHING`,
+  // Datos de marca para los PDF (nombre_negocio ya existe).
+  `INSERT INTO configuracion (clave, valor, descripcion) VALUES
+     ('marca_direccion', '', 'Dirección del negocio (aparece en PDF)')
+   ON CONFLICT (clave) DO NOTHING`,
+  `INSERT INTO configuracion (clave, valor, descripcion) VALUES
+     ('marca_telefono', '', 'Teléfono del negocio (aparece en PDF)')
+   ON CONFLICT (clave) DO NOTHING`,
+  `INSERT INTO configuracion (clave, valor, descripcion) VALUES
+     ('marca_logo_filename', '', 'Logo del negocio (aparece en PDF)')
+   ON CONFLICT (clave) DO NOTHING`
 ];
 
 export const ejecutarMigraciones = async () => {
