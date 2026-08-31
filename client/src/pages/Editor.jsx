@@ -7,7 +7,7 @@ import { laminasService } from '../services/laminasService';
 import { herrajesService } from '../services/herrajesService';
 import { configService } from '../services/configService';
 import { digitalizarService } from '../services/digitalizarService';
-import { generarPDF } from '../services/pdfService';
+import { generarPDF, generarPropuestaCliente } from '../services/pdfService';
 import { optimizarCorte } from '../utils/optimizador';
 import { calcularCostos } from '../utils/calculadores';
 import { formatearPeso } from '../utils/formateo';
@@ -409,6 +409,23 @@ export default function Editor() {
       toast.error('Error generando el render', { id: toastId });
     }
     setGenerandoRender(false);
+  };
+
+  const handlePropuestaCliente = async () => {
+    const toastId = toast.loading('Generando propuesta...');
+    try {
+      await generarPropuestaCliente({
+        proyecto,
+        plano: proyecto.plano,
+        costos,
+        herrajesSel: proyecto.herrajes,
+        herrajesLista,
+        nombreNegocio: config.nombre_negocio || 'ModuladorJL'
+      });
+      toast.success('Propuesta descargada', { id: toastId });
+    } catch {
+      toast.error('Error generando la propuesta', { id: toastId });
+    }
   };
 
   const handlePDF = async () => {
@@ -867,13 +884,16 @@ export default function Editor() {
                       </p>
                     )}
                   </div>
-                  <div className="text-sm space-y-1">
+                </div>
+
+                <div className="bg-gray-50 rounded-lg p-6 space-y-3">
+                  <div className="text-sm space-y-1 pb-3 border-b">
                     <p><b>{proyecto.nombre}</b> — {proyecto.tipo_mueble}</p>
                     <p className="text-gray-500">{proyecto.piezas.length} tipos de pieza · {costos.total_laminas} lámina(s)</p>
                     {proyecto.plano && <p className="text-gray-500">Desperdicio: {proyecto.plano.desperdicio_pct}%</p>}
                   </div>
 
-                  <div>
+                  <div className="pb-2">
                     <label className="block text-sm font-semibold mb-2">
                       Mano de obra: {proyecto.mano_obra_porcentaje}%
                     </label>
@@ -884,9 +904,7 @@ export default function Editor() {
                       className="w-full"
                     />
                   </div>
-                </div>
 
-                <div className="bg-gray-50 rounded-lg p-6 space-y-3">
                   <div className="flex justify-between text-sm">
                     <span>Láminas ({costos.total_laminas} und):</span>
                     <span className="font-semibold">{formatearPeso(costos.costo_laminas)}</span>
@@ -918,10 +936,16 @@ export default function Editor() {
                       {guardando ? 'Guardando...' : 'Guardar Proyecto'}
                     </button>
                     <button
+                      onClick={handlePropuestaCliente}
+                      className="w-full bg-purple-600 text-white font-bold py-3 rounded-lg hover:bg-purple-700"
+                    >
+                      🧾 Propuesta para cliente (sin despiece)
+                    </button>
+                    <button
                       onClick={handlePDF}
                       className="w-full bg-green-600 text-white font-bold py-3 rounded-lg hover:bg-green-700"
                     >
-                      📄 Exportar PDF (boceto + plano + valor)
+                      📄 Ficha técnica (boceto + plano + despiece)
                     </button>
                   </div>
                 </div>

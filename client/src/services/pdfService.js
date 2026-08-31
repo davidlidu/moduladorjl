@@ -20,6 +20,152 @@ const cargarImagen = (url) =>
 const peso = (v) => `$${Math.round(v || 0).toLocaleString('es-CO')}`;
 
 /**
+ * Resume las piezas en una lista general de componentes para el cliente
+ * (sin medidas ni despiece técnico).
+ */
+const resumirComponentes = (piezas = []) => {
+  const contar = (regex) => piezas
+    .filter(p => regex.test((p.etiqueta || '').toLowerCase()))
+    .reduce((s, p) => s + (parseInt(p.cantidad) || 0), 0);
+
+  const lista = [];
+  const puertas = contar(/puerta/);
+  const cajones = contar(/frente.*caj|caj.*frente|frente/);
+  const entrepanos = contar(/entrepa|estante|repisa/);
+  const divisiones = contar(/divis/);
+
+  if (puertas) lista.push(`${puertas} puerta${puertas > 1 ? 's' : ''}`);
+  if (cajones) lista.push(`${cajones} cajón${cajones > 1 ? 'es' : ''}`);
+  if (entrepanos) lista.push(`${entrepanos} entrepaño${entrepanos > 1 ? 's' : ''}`);
+  if (divisiones) lista.push(`${divisiones} división${divisiones > 1 ? 'es' : ''} interna${divisiones > 1 ? 's' : ''}`);
+  return lista;
+};
+
+/**
+ * Propuesta comercial para el CLIENTE: render + qué incluye + precio general.
+ * NO contiene despiece ni plano de corte (información técnica interna).
+ */
+export const generarPropuestaCliente = async ({ proyecto, plano, costos, herrajesSel, herrajesLista, nombreNegocio = 'ModuladorJL' }) => {
+  const doc = new jsPDF();
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const margin = 15;
+  let y = 20;
+
+  const salto = (necesario = 20) => {
+    if (y + necesario > pageH - 15) { doc.addPage(); y = 20; }
+  };
+
+  // ===== ENCABEZADO =====
+  doc.setFontSize(22);
+  doc.setFont(undefined, 'bold');
+  doc.text(nombreNegocio, margin, y);
+  doc.setFontSize(10);
+  doc.setFont(undefined, 'normal');
+  doc.text(`Propuesta comercial — ${new Date().toLocaleDateString('es-CO')}`, pageW - margin, y, { align: 'right' });
+  y += 10;
+  doc.setDrawColor(180);
+  doc.line(margin, y, pageW - margin, y);
+  y += 8;
+
+  // ===== MUEBLE =====
+  doc.setFontSize(15);
+  doc.setFont(undefined, 'bold');
+  doc.text(proyecto.nombre || 'Propuesta de mueble', margin, y);
+  y += 7;
+  doc.setFontSize(10);
+  doc.setFont(undefined, 'normal');
+  if (proyecto.tipo_mueble) { doc.text(`Tipo: ${proyecto.tipo_mueble}`, margin, y); y += 5; }
+  if (proyecto.ancho_cm) {
+    doc.text(`Dimensiones: ${proyecto.ancho_cm} × ${proyecto.alto_cm} × ${proyecto.profundidad_cm} cm`, margin, y);
+    y += 5;
+  }
+  const material = (plano?.laminas || []).map(l => `${l.marca} ${l.nombre}`).filter((v, i, a) => a.indexOf(v) === i);
+  if (material.length) { doc.text(`Material: ${material.join(', ')}`, margin, y); y += 5; }
+  y += 3;
+
+  // ===== RENDER (si existe) =====
+  if (proyecto.render_filename) {
+    const render = await cargarImagen(`/api/uploads/${proyecto.render_filename}`);
+    if (render) {
+      const maxW = pageW - 2 * margin;
+      const maxH = 105;
+      const ratio = Math.min(maxW / render.w, maxH / render.h);
+      const w = render.w * ratio;
+      const h = render.h * ratio;
+      salto(h + 8);
+      doc.addImage(render.dataURL, 'JPEG', margin + (maxW - w) / 2, y, w, h);
+      y += h + 8;
+    }
+  }
+
+  // ===== QUÉ INCLUYE =====
+  salto(30);
+  doc.setFontSize(12);
+  doc.setFont(undefined, 'bold');
+  doc.text('Incluye', margin, y);
+  y += 7;
+  doc.setFontSize(10);
+  doc.setFont(undefined, 'normal');
+
+  const componentes = resumirComponentes(proyecto.piezas);
+  const bullets = [];
+  if (componentes.length) bullets.push(`Estructura completa con ${componentes.join(', ')}.`);
+  else bullets.push('Estructura completa del mueble a la medida.');
+
+  const herrajesUsados = Object.entries(herrajesSel || {}).filter(([, c]) => c > 0);
+  herrajesUsados.forEach(([id, cantidad]) => {
+    const h = (herrajesLista || []).find(x => x.id === parseInt(id));
+    if (h) bullets.push(`${cantidad} ${h.nombre}`);
+  });
+  bullets.push('Corte, canteado y armado profesional.');
+  bullets.push('Mano de obra e instalación.');
+
+  bullets.forEach(b => {
+    salto(7);
+    doc.text('•', margin, y);
+    const lineas = doc.splitTextToSize(b, pageW - 2 * margin - 6);
+    doc.text(lineas, margin + 5, y);
+    y += lineas.length * 5 + 1;
+  });
+  y += 5;
+
+  // ===== INVERSIÓN (precio general) =====
+  salto(40);
+  doc.setDrawColor(120);
+  doc.setFillColor(243, 244, 246);
+  const boxH = 26;
+  doc.rect(margin, y, pageW - 2 * margin, boxH, 'FD');
+  doc.setFontSize(12);
+  doc.setFont(undefined, 'bold');
+  doc.text('Inversión total', margin + 6, y + 11);
+  doc.setFontSize(18);
+  doc.setTextColor(0, 102, 204);
+  doc.text(peso(costos.total), pageW - margin - 6, y + 13, { align: 'right' });
+  doc.setTextColor(90);
+  doc.setFontSize(8);
+  doc.setFont(undefined, 'normal');
+  doc.text('Incluye materiales, herrajes, mano de obra e instalación.', margin + 6, y + 20);
+  doc.setTextColor(0);
+  y += boxH + 8;
+
+  // ===== VALIDEZ / NOTA =====
+  salto(20);
+  doc.setFontSize(9);
+  doc.setFont(undefined, 'normal');
+  doc.setTextColor(90);
+  doc.text('Propuesta válida por 15 días. Los valores pueden variar según cambios en el diseño o el material.', margin, y);
+  doc.setTextColor(0);
+
+  // ===== FOOTER =====
+  doc.setFontSize(8);
+  doc.text(`${nombreNegocio} — ${new Date().toLocaleString('es-CO')}`, margin, pageH - 8);
+
+  const nombreArchivo = `Propuesta_${(proyecto.nombre || 'Mueble').replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.pdf`;
+  doc.save(nombreArchivo);
+};
+
+/**
  * Exporta el PDF completo: boceto + despiece + plano de corte + presupuesto.
  */
 export const generarPDF = async ({ proyecto, plano, costos, herrajesSel, herrajesLista, nombreNegocio = 'ModuladorJL' }) => {
