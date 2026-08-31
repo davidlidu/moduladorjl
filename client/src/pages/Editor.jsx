@@ -18,6 +18,7 @@ const PROYECTO_VACIO = {
   nombre: '',
   descripcion: '',
   boceto_filename: null,
+  render_filename: null,
   tipo_mueble: 'closet',
   ancho_cm: '',
   alto_cm: '',
@@ -42,6 +43,7 @@ export default function Editor() {
   const [cargando, setCargando] = useState(true);
   const [procesando, setProcesando] = useState(false);
   const [guardando, setGuardando] = useState(false);
+  const [generandoRender, setGenerandoRender] = useState(false);
 
   useEffect(() => { cargarDatos(); }, [id]);
 
@@ -211,19 +213,29 @@ export default function Editor() {
   };
 
   const asignarLaminasAPiezas = () => {
-    // Asigna automáticamente: piezas 4mm → lámina de 4mm; el resto → primera lámina seleccionada
+    // Asigna automáticamente: piezas delgadas (fondo) → lámina delgada si existe;
+    // el resto → lámina principal. El espesor de cada pieza SIGUE al de su lámina,
+    // así que al elegir una lámina de 15mm las piezas quedan en 15mm (no 18mm).
     const seleccionadas = laminas.filter(l => proyecto.laminas_sel.includes(l.id));
-    const principal = seleccionadas.find(l => l.espesor_mm >= 12);
+    const principal = seleccionadas.find(l => l.espesor_mm >= 12) || seleccionadas[0];
     const delgada = seleccionadas.find(l => l.espesor_mm < 12);
 
     setProyecto(prev => ({
       ...prev,
-      piezas: prev.piezas.map(p => ({
-        ...p,
-        lamina_id: p.lamina_id && prev.laminas_sel.includes(p.lamina_id)
+      piezas: prev.piezas.map(p => {
+        // Conservar la lámina si ya estaba asignada y sigue seleccionada.
+        const laminaId = p.lamina_id && prev.laminas_sel.includes(p.lamina_id)
           ? p.lamina_id
-          : (p.espesor_mm < 12 && delgada ? delgada.id : principal?.id || seleccionadas[0]?.id || null)
-      }))
+          : (p.espesor_mm < 12 && delgada ? delgada.id : (principal?.id ?? null));
+        const lam = seleccionadas.find(l => l.id === laminaId);
+        return {
+          ...p,
+          lamina_id: laminaId ?? null,
+          // El espesor de la pieza adopta el de su lámina. Si no hay lámina de 4mm
+          // seleccionada, el fondo también toma el espesor de la lámina principal.
+          espesor_mm: lam ? lam.espesor_mm : p.espesor_mm
+        };
+      })
     }));
   };
 
@@ -251,19 +263,37 @@ export default function Editor() {
   };
 
   const agregarPieza = () => {
-    setProyecto(prev => ({
-      ...prev,
-      piezas: [...prev.piezas, {
-        etiqueta: `Pieza ${prev.piezas.length + 1}`,
-        ancho_mm: 400, alto_mm: 600, espesor_mm: 18, cantidad: 1,
-        veta: 'vertical',
-        lamina_id: prev.laminas_sel[0] || null
-      }]
-    }));
+    setProyecto(prev => {
+      const laminaId = prev.laminas_sel[0] || null;
+      const lam = laminas.find(l => l.id === laminaId);
+      return {
+        ...prev,
+        piezas: [...prev.piezas, {
+          etiqueta: `Pieza ${prev.piezas.length + 1}`,
+          ancho_mm: 400, alto_mm: 600,
+          espesor_mm: lam ? lam.espesor_mm : 15,
+          cantidad: 1,
+          veta: 'libre',
+          canto: 'sin',
+          canto_lados: 0,
+          lamina_id: laminaId
+        }]
+      };
+    });
   };
 
   const eliminarPieza = (idx) => {
     setProyecto(prev => ({ ...prev, piezas: prev.piezas.filter((_, i) => i !== idx) }));
+  };
+
+  // Marca TODAS las piezas como veta "libre" (sin obligarlas a una orientación fija).
+  const marcarTodasLibres = () => {
+    if (proyecto.piezas.length === 0) return;
+    setProyecto(prev => ({
+      ...prev,
+      piezas: prev.piezas.map(p => ({ ...p, veta: 'libre' }))
+    }));
+    toast.success('Todas las piezas quedaron libres de veta');
   };
 
   // ============ PASO 5: OPTIMIZAR ============
@@ -350,6 +380,35 @@ export default function Editor() {
       toast.error(error.response?.data?.error || 'Error al guardar');
     }
     setGuardando(false);
+  };
+
+  const handleRender = async () => {
+    const laminaPrincipal = laminasSeleccionadas.find(l => l.espesor_mm >= 12) || laminasSeleccionadas[0];
+    const toastId = toast.loading('Generando render con IA (puede tardar ~20s)...');
+    setGenerandoRender(true);
+    try {
+      const data = await digitalizarService.render({
+        boceto_filename: proyecto.boceto_filename,
+        tipo_mueble: proyecto.tipo_mueble,
+        descripcion: proyecto.descripcion,
+        ancho_cm: proyecto.ancho_cm,
+        alto_cm: proyecto.alto_cm,
+        profundidad_cm: proyecto.profundidad_cm,
+        material: laminaPrincipal
+          ? { nombre: `${laminaPrincipal.marca} ${laminaPrincipal.nombre}`, color_hex: laminaPrincipal.color_hex }
+          : null,
+        piezas: proyecto.piezas
+      });
+      if (data.ia && data.render_filename) {
+        set('render_filename', data.render_filename);
+        toast.success('Render generado. Se incluirá en el PDF.', { id: toastId });
+      } else {
+        toast(data.mensaje || 'No se pudo generar el render', { id: toastId, icon: 'ℹ️' });
+      }
+    } catch {
+      toast.error('Error generando el render', { id: toastId });
+    }
+    setGenerandoRender(false);
   };
 
   const handlePDF = async () => {
@@ -578,11 +637,16 @@ export default function Editor() {
           {/* ============ PASO 4: PIEZAS ============ */}
           {paso === 3 && (
             <div className="space-y-6">
-              <div className="flex justify-between items-center">
+              <div className="flex flex-wrap justify-between items-center gap-2">
                 <h2 className="text-2xl font-bold">4. Revisa y ajusta las piezas</h2>
-                <button onClick={agregarPieza} className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-blue-700">
-                  + Agregar pieza
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button onClick={marcarTodasLibres} className="bg-amber-500 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-amber-600">
+                    ⟳ Todas libres de veta
+                  </button>
+                  <button onClick={agregarPieza} className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-blue-700">
+                    + Agregar pieza
+                  </button>
+                </div>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -594,6 +658,8 @@ export default function Editor() {
                       <th className="py-2 pr-2">Grosor</th>
                       <th className="py-2 pr-2">Cant.</th>
                       <th className="py-2 pr-2">Veta</th>
+                      <th className="py-2 pr-2">Canto</th>
+                      <th className="py-2 pr-2">Lados</th>
                       <th className="py-2 pr-2">Lámina</th>
                       <th className="py-2"></th>
                     </tr>
@@ -620,11 +686,10 @@ export default function Editor() {
                           <select value={p.espesor_mm}
                             onChange={(e) => editarPieza(idx, 'espesor_mm', parseInt(e.target.value))}
                             className="border border-gray-300 rounded px-2 py-1">
-                            <option value={4}>4mm</option>
-                            <option value={9}>9mm</option>
-                            <option value={15}>15mm</option>
-                            <option value={18}>18mm</option>
-                            <option value={25}>25mm</option>
+                            {[...new Set([4, 9, 15, 18, 25, p.espesor_mm])]
+                              .filter(Boolean)
+                              .sort((a, b) => a - b)
+                              .map(e => <option key={e} value={e}>{e}mm</option>)}
                           </select>
                         </td>
                         <td className="py-2 pr-2">
@@ -640,6 +705,29 @@ export default function Editor() {
                             <option value="horizontal">Horizontal ↔</option>
                             <option value="libre">Libre ⟳</option>
                           </select>
+                        </td>
+                        <td className="py-2 pr-2">
+                          <select value={p.canto || 'sin'}
+                            onChange={(e) => {
+                              const canto = e.target.value;
+                              editarPieza(idx, 'canto', canto);
+                              // Al pasar a "sin canto" los lados quedan en 0;
+                              // al activar un canto sin lados, sugerir 1.
+                              if (canto === 'sin') editarPieza(idx, 'canto_lados', 0);
+                              else if (!p.canto_lados) editarPieza(idx, 'canto_lados', 1);
+                            }}
+                            className="border border-gray-300 rounded px-2 py-1">
+                            <option value="sin">Sin canto</option>
+                            <option value="R">R - Rígido</option>
+                            <option value="F">F - Flexible</option>
+                          </select>
+                        </td>
+                        <td className="py-2 pr-2">
+                          <input type="number" min="0" max="4"
+                            value={p.canto === 'sin' || !p.canto ? 0 : (p.canto_lados ?? 0)}
+                            disabled={!p.canto || p.canto === 'sin'}
+                            onChange={(e) => editarPieza(idx, 'canto_lados', Math.max(0, Math.min(4, parseInt(e.target.value) || 0)))}
+                            className="w-14 border border-gray-300 rounded px-2 py-1 disabled:bg-gray-100 disabled:text-gray-400" />
                         </td>
                         <td className="py-2 pr-2">
                           <select value={p.lamina_id || ''}
@@ -754,6 +842,31 @@ export default function Editor() {
                       className="max-h-56 rounded-lg border"
                     />
                   )}
+
+                  {/* Render fotorrealista con IA */}
+                  <div className="border rounded-lg p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-semibold text-sm">🎨 Render del mueble (IA)</p>
+                      <button
+                        onClick={handleRender}
+                        disabled={generandoRender}
+                        className="bg-purple-600 text-white px-3 py-1.5 rounded-lg text-sm font-semibold hover:bg-purple-700 disabled:opacity-50"
+                      >
+                        {generandoRender ? 'Generando...' : (proyecto.render_filename ? 'Regenerar' : 'Generar imagen')}
+                      </button>
+                    </div>
+                    {proyecto.render_filename ? (
+                      <img
+                        src={`/api/uploads/${proyecto.render_filename}`}
+                        alt="Render del mueble"
+                        className="w-full rounded-lg border"
+                      />
+                    ) : (
+                      <p className="text-xs text-gray-500">
+                        Genera una imagen del mueble terminado a partir del boceto, las piezas y el material seleccionado. Se adjunta al PDF de la propuesta.
+                      </p>
+                    )}
+                  </div>
                   <div className="text-sm space-y-1">
                     <p><b>{proyecto.nombre}</b> — {proyecto.tipo_mueble}</p>
                     <p className="text-gray-500">{proyecto.piezas.length} tipos de pieza · {costos.total_laminas} lámina(s)</p>

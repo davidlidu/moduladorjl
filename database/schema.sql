@@ -55,6 +55,9 @@ CREATE TABLE proyectos (
     -- Boceto subido (archivo en volumen /app/uploads)
     boceto_filename VARCHAR(255),
 
+    -- Render fotorrealista generado con IA (archivo en volumen /app/uploads)
+    render_filename VARCHAR(255),
+
     -- Interpretación del boceto
     tipo_mueble VARCHAR(100),             -- 'closet', 'cocina', 'escritorio'...
     ancho_cm NUMERIC(8, 2),               -- Dimensiones generales estimadas
@@ -87,3 +90,7 @@ CREATE TABLE proyectos (
 -- Índices
 CREATE INDEX idx_proyectos_usuario ON proyectos(usuario_id);
 CREATE INDEX idx_laminas_marca ON laminas(marca);
+
+-- ===== Migraciones idempotentes (para bases ya existentes) =====
+-- Render con IA (agregado en v2.1). Seguro re-ejecutar.
+ALTER TABLE proyectos ADD COLUMN IF NOT EXISTS render_filename VARCHAR(255);

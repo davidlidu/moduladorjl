@@ -3,6 +3,7 @@ import multer from 'multer';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { digitalizar, plantilla } from '../controllers/digitalizarController.js';
+import { generarRender } from '../controllers/renderController.js';
 
 const UPLOADS_DIR = process.env.UPLOADS_DIR || './uploads';
 
@@ -30,5 +31,8 @@ router.post('/digitalizar', upload.single('boceto'), digitalizar);
 
 // POST /api/despiece/plantilla → despiece sin IA
 router.post('/despiece/plantilla', plantilla);
+
+// POST /api/render → genera un render fotorrealista del mueble con IA
+router.post('/render', generarRender);
 
 export default router;

@@ -80,6 +80,25 @@ export const generarPDF = async ({ proyecto, plano, costos, herrajesSel, herraje
     }
   }
 
+  // ===== RENDER (IA) =====
+  if (proyecto.render_filename) {
+    const render = await cargarImagen(`/api/uploads/${proyecto.render_filename}`);
+    if (render) {
+      const maxW = 110;
+      const maxH = 90;
+      const ratio = Math.min(maxW / render.w, maxH / render.h);
+      const w = render.w * ratio;
+      const h = render.h * ratio;
+      salto(h + 12);
+      doc.setFont(undefined, 'bold');
+      doc.setFontSize(10);
+      doc.text('Diseño propuesto (render)', margin, y);
+      y += 4;
+      doc.addImage(render.dataURL, 'JPEG', margin, y, w, h);
+      y += h + 8;
+    }
+  }
+
   // ===== DESPIECE =====
   salto(30);
   doc.setFontSize(12);
@@ -89,21 +108,28 @@ export const generarPDF = async ({ proyecto, plano, costos, herrajesSel, herraje
   doc.setFontSize(9);
   doc.setFont(undefined, 'bold');
   doc.text('Pieza', margin, y);
-  doc.text('Medidas (mm)', margin + 70, y);
-  doc.text('Esp.', margin + 110, y);
-  doc.text('Cant.', margin + 130, y);
-  doc.text('Veta', margin + 150, y);
+  doc.text('Medidas (mm)', margin + 62, y);
+  doc.text('Esp.', margin + 100, y);
+  doc.text('Cant.', margin + 116, y);
+  doc.text('Veta', margin + 134, y);
+  doc.text('Canto', margin + 158, y);
   y += 2;
   doc.line(margin, y, pageW - margin, y);
   y += 4;
   doc.setFont(undefined, 'normal');
+  const etiquetaCanto = (p) => {
+    if (!p.canto || p.canto === 'sin') return '—';
+    const lados = p.canto_lados || 0;
+    return `${p.canto}${lados ? ` ×${lados}` : ''}`;
+  };
   (proyecto.piezas || []).forEach(p => {
     salto(6);
     doc.text(String(p.etiqueta || ''), margin, y);
-    doc.text(`${p.ancho_mm} × ${p.alto_mm}`, margin + 70, y);
-    doc.text(`${p.espesor_mm}mm`, margin + 110, y);
-    doc.text(String(p.cantidad), margin + 130, y);
-    doc.text(String(p.veta || 'vertical'), margin + 150, y);
+    doc.text(`${p.ancho_mm} × ${p.alto_mm}`, margin + 62, y);
+    doc.text(`${p.espesor_mm}mm`, margin + 100, y);
+    doc.text(String(p.cantidad), margin + 116, y);
+    doc.text(String(p.veta || 'vertical'), margin + 134, y);
+    doc.text(etiquetaCanto(p), margin + 158, y);
     y += 5;
   });
   y += 4;

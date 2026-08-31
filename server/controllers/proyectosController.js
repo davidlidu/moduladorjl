@@ -42,6 +42,7 @@ export const crear = async (req, res, next) => {
       nombre,
       descripcion = '',
       boceto_filename = null,
+      render_filename = null,
       tipo_mueble = null,
       ancho_cm = null,
       alto_cm = null,
@@ -60,13 +61,13 @@ export const crear = async (req, res, next) => {
 
     const result = await pool.query(
       `INSERT INTO proyectos
-       (usuario_id, nombre, descripcion, boceto_filename, tipo_mueble,
+       (usuario_id, nombre, descripcion, boceto_filename, render_filename, tipo_mueble,
         ancho_cm, alto_cm, profundidad_cm, piezas, plano, herrajes,
         costo_laminas, costo_herrajes, subtotal, mano_obra_porcentaje, mano_obra_valor, total)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
        RETURNING *`,
       [
-        USUARIO_DUMMY, nombre, descripcion, boceto_filename, tipo_mueble,
+        USUARIO_DUMMY, nombre, descripcion, boceto_filename, render_filename, tipo_mueble,
         ancho_cm, alto_cm, profundidad_cm,
         JSON.stringify(piezas), plano ? JSON.stringify(plano) : null, JSON.stringify(herrajes),
         costos.costo_laminas, costos.costo_herrajes, costos.subtotal,
@@ -87,6 +88,7 @@ export const actualizar = async (req, res, next) => {
       nombre,
       descripcion = '',
       boceto_filename = null,
+      render_filename = null,
       tipo_mueble = null,
       ancho_cm = null,
       alto_cm = null,
@@ -106,15 +108,16 @@ export const actualizar = async (req, res, next) => {
     const result = await pool.query(
       `UPDATE proyectos SET
        nombre = $1, descripcion = $2, boceto_filename = COALESCE($3, boceto_filename),
-       tipo_mueble = $4, ancho_cm = $5, alto_cm = $6, profundidad_cm = $7,
-       piezas = $8, plano = $9, herrajes = $10,
-       costo_laminas = $11, costo_herrajes = $12, subtotal = $13,
-       mano_obra_porcentaje = $14, mano_obra_valor = $15, total = $16,
+       render_filename = COALESCE($4, render_filename),
+       tipo_mueble = $5, ancho_cm = $6, alto_cm = $7, profundidad_cm = $8,
+       piezas = $9, plano = $10, herrajes = $11,
+       costo_laminas = $12, costo_herrajes = $13, subtotal = $14,
+       mano_obra_porcentaje = $15, mano_obra_valor = $16, total = $17,
        fecha_actualizacion = CURRENT_TIMESTAMP
-       WHERE id = $17
+       WHERE id = $18
        RETURNING *`,
       [
-        nombre, descripcion, boceto_filename,
+        nombre, descripcion, boceto_filename, render_filename,
         tipo_mueble, ancho_cm, alto_cm, profundidad_cm,
         JSON.stringify(piezas), plano ? JSON.stringify(plano) : null, JSON.stringify(herrajes),
         costos.costo_laminas, costos.costo_herrajes, costos.subtotal,
